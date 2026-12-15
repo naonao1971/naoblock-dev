@@ -1,0 +1,113 @@
+# バックログの見張り（本体）。各リポジトリからは caller/backlog-guard.yml の数行で呼ぶ。
+# 直すときは main で直して、まず1本のリポジトリで @main を指して試す → 良ければ新しいタグ（v1 を付け替え or v2）。
+name: バックログの見張り（本体）
+on:
+  workflow_call:
+    inputs:
+      backlog_path:
+        description: バックログのファイル
+        type: string
+        default: docs/BACKLOG.md
+jobs:
+  backlog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 変わったファイル
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUM: ${{ github.event.pull_request.number }}
+        run: |
+          echo "list=$(gh api "repos/$REPO/pulls/$NUM/files" --paginate -q '[.[].filename]' | jq -sc add)" >> "$GITHUB_OUTPUT"
+      - name: 済みへ移したか
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_FILES: ${{ steps.files.outputs.list }}
+          BACKLOG_PATH: ${{ inputs.backlog_path }}
+        run: |
+          python3 - <<'PY'
+
+          """バックログの見張り（2026-12-05〜）。
+          PRをマージする前に、docs/BACKLOG.md の「済み」へ移し忘れていないかを見る。
+          - 説明に「Backlog N」（古い「バックログ #N」「バックログN番」も可）→ やる側の表に「| N |」の行が残っていたら❌
+          - 「済み」の表（## 済み 〜 次の ##）に「#このPRの番号」が無ければ❌
+          - 12/15〜 B番号（済みの表の「B」列・ほかの表の「#」列）がかぶっていたら❌。チェックはマージした後の形で見るので、先にマージされたPRとのかぶりも分かる。かぶったら、あとからマージする方が次の番号に変える
+          - 説明の行の頭に「バックログ対象外」と書いたPR、docs/BACKLOG.md だけのPRは見ない
+          """
+          import json
+          from collections import Counter
+          import os
+          import re
+          import sys
+          
+          body = os.environ.get('PR_BODY') or ''
+          num = os.environ['PR_NUMBER']
+          files = json.loads(os.environ.get('PR_FILES') or '[]')
+          path = os.environ.get('BACKLOG_PATH') or 'docs/BACKLOG.md'
+          
+          if files and all(f == path for f in files):
+              print('BACKLOG.md だけのPRなので見ません ✅')
+              sys.exit(0)
+          if re.search(r'^\s*バックログ対象外', body, re.M):  # 行の頭に書いたときだけ（説明文の中の言葉では通さない）
+              print('説明に「バックログ対象外」とあるので見ません ✅')
+              sys.exit(0)
+          if not os.path.exists(path):
+              print(f'{path} がありません ✅')
+              sys.exit(0)
+          
+          def b_numbers(text):
+              """B番号を集める（~/dev/browser-automation/backlog_numbers.py と同じ数え方）"""
+              out, sec, head = [], None, None
+              for line in text.split('\n'):
+                  if line.startswith('## '):
+                      sec, head = line[3:].strip(), None
+                      continue
+                  t = line.strip()
+                  if sec is None or not t.startswith('|'):
+                      if not t:
+                          head = None
+                      continue
+                  cells = [c.strip() for c in t.strip('|').split('|')]
+                  if all(re.fullmatch(r':?-+:?', c) for c in cells):
+                      continue
+                  if head is None:
+                      head = cells
+                      continue
+                  name = 'B' if sec.startswith('済み') else '#'
+                  if name in head:
+                      i = head.index(name)
+                      if i < len(cells) and re.match(r'^\d+(-\d+)?$', cells[i]):
+                          out.append(cells[i])
+              return out
+          
+          
+          done, active, sec = [], [], None
+          for line in open(path, encoding='utf-8').read().split('\n'):
+              if line.startswith('## '):
+                  sec = 'done' if line.startswith('## 済み') else 'other'
+                  continue
+              (done if sec == 'done' else active).append(line)
+          
+          ng = []
+          items = sorted(set(re.findall(r'(?:Backlog|backlog|BACKLOG|バックログ)\s*#?\s*(\d+)', body)), key=int)
+          for n in items:
+              if any(re.match(rf'\|\s*{n}\s*\|', line) for line in active):
+                  ng.append(f'Backlog {n} の行が、まだやる側の表に残っています。「済み」へ移してください')
+          if not any(re.search(rf'#{num}(?!\d)', line) for line in done):
+              ng.append(f'「済み」の表に #{num}（このPR）の行がありません。'
+                        f'「| 日付 | やったこと | 見積もり | #{num} |」を足してください')
+          
+          for n, c in sorted(Counter(b_numbers(open(path, encoding='utf-8').read())).items()):
+              if c > 1:
+                  ng.append(f'B{n} が {c} 回使われています。あとから足した方を、次の番号（いちばん大きい番号＋1）に変えてください')
+          if not items:
+              print('（説明に「Backlog 番号」がありません。バックログに無い作業なら「バックログ対象外」と書けば通ります）')
+          if ng:
+              for m in ng:
+                  print('::error::' + m)
+              sys.exit(1)
+          print('バックログは済みへ移っています ✅')
+          PY
