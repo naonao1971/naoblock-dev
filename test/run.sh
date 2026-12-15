@@ -16,4 +16,12 @@ t "バックログ対象外"        0 "バックログ対象外" 99 '["a.js"]' d
 t "説明文の中の対象外は通さない" 1 "これはバックログ対象外ではない" 99 '["a.js"]' good.md
 t "BACKLOGだけのPR"         0 "" 99 '["good.md"]' good.md
 t "ファイルが無い"          0 "Backlog 1" 99 '["a.js"]' none.md
+t "【新】決まりどおり"        0 "Backlog 2"    10 '["a.js"]' new_good.md
+t "【新】まだ やる のまま"     1 "Backlog 3"    10 '["a.js"]' new_good.md
+t "【新】このPRの行がない"     1 "Backlog 2"    11 '["a.js"]' new_good.md
+t "【新】番号なしでもPRの行があれば通る" 0 "なおした" 5 '["a.js"]' new_good.md
+t "【新】並びが逆"             1 "Backlog 2"    10 '["a.js"]' new_order.md
+t "【新】状態の言葉が違う"     1 "Backlog 2"    10 '["a.js"]' new_state.md
+t "【新】済みが新しい順でない" 1 "Backlog 2"    10 '["a.js"]' new_date.md
+t "【新】Bがかぶっている"      1 "Backlog 2"    10 '["a.js"]' new_dup.md
 echo "---- ✅ $ok ／ ❌ $ng"; [ $ng = 0 ]

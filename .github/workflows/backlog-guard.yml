@@ -1,4 +1,5 @@
 # バックログの見張り（本体）。各リポジトリからは caller/backlog-guard.yml の数行で呼ぶ。
+# v2（12/15〜 naoblock B33）：表1つ＋「状態」の列の形も読む。古い上下の表は今までどおり見る。
 # 直すときは main で直して、まず1本のリポジトリで @main を指して試す → 良ければ新しいタグ（v1 を付け替え or v2）。
 name: バックログの見張り（本体）
 on:
@@ -84,6 +85,60 @@ jobs:
               return out
           
           
+          # 12/15〜 新しい形（naoblock B33・v2）：表は1つで「状態」の列（やる／済み／中止）。並びは やる → 済み（新しい順）→ 中止
+          def one_table(text):
+              head, rows, sec = None, [], None
+              for line in text.split('\n'):
+                  if line.startswith('## '):
+                      if head: break
+                      sec = line; continue
+                  t = line.strip()
+                  if not t.startswith('|'):
+                      if head and rows: break
+                      continue
+                  cells = [c.strip() for c in t.strip('|').split('|')]
+                  if all(re.fullmatch(r':?-+:?', c) for c in cells): continue
+                  if head is None:
+                      if '状態' in cells: head = cells
+                      continue
+                  rows.append(cells)
+              return head, rows
+
+          text = open(path, encoding='utf-8').read()
+          head, rows = one_table(text)
+          if head:
+              col = lambda name: next((i for i, h in enumerate(head) if name in h), -1)
+              iB, iSt, iDay, iPr = col('B'), col('状態'), col('日付'), col('PR')
+              g = lambda r, i: (r[i] if 0 <= i < len(r) else '').strip()
+              ng, rank, last_rank, last_day = [], {'やる': 0, '済み': 1, '中止': 2}, 0, None
+              for r in rows:
+                  st, b, day = g(r, iSt), g(r, iB), g(r, iDay)
+                  if st not in rank:
+                      ng.append(f'B{b}：状態は「やる・済み・中止」のどれかにしてください（いま「{st}」）'); continue
+                  if rank[st] < last_rank:
+                      ng.append(f'B{b}：並びは「やる → 済み → 中止」の順にしてください（{st} の行が下にあります）')
+                  if st != 'やる' and not re.match(r'\d{4}-\d{2}-\d{2}', day):
+                      ng.append(f'B{b}：{st}の行には日付（{st}にした日・2026-12-15 の形）を書いてください')
+                  if st == '済み':
+                      if not g(r, iPr): ng.append(f'B{b}：済みの行には PR を書いてください')
+                      if last_rank == 1 and last_day and day > last_day:
+                          ng.append(f'B{b}：済みは新しい順に並べてください（{day} が {last_day} より下にあります）')
+                      last_day = day if re.match(r'\d{4}-\d{2}-\d{2}', day) else last_day
+                  last_rank = rank[st]
+              items = sorted(set(re.findall(r'(?:Backlog|backlog|BACKLOG|バックログ)\s*#?\s*(\d+)', body)), key=int)
+              for n in items:
+                  hit = [r for r in rows if g(r, iB) == n]
+                  if not hit: ng.append(f'Backlog {n} の行が表にありません')
+                  elif g(hit[0], iSt) != '済み': ng.append(f'Backlog {n} の状態を「済み」にしてください（いま「{g(hit[0], iSt)}」）')
+              if not any(g(r, iSt) == '済み' and re.search(rf'#{num}(?!\d)', g(r, iPr)) for r in rows):
+                  ng.append(f'このPR（#{num}）の行がありません。済みの行の PR の欄に #{num} を書いてください')
+              for n, c in sorted(Counter(g(r, iB) for r in rows if re.match(r'^\d+(-\d+)?$', g(r, iB))).items()):
+                  if c > 1: ng.append(f'B{n} が {c} 回使われています。あとから足した方を、次の番号（いちばん大きい番号＋1）に変えてください')
+              if ng:
+                  for m in ng: print('::error::' + m)
+                  sys.exit(1)
+              print('バックログ（表1つの形）は決まりどおりです ✅')
+              sys.exit(0)
           done, active, sec = [], [], None
           for line in open(path, encoding='utf-8').read().split('\n'):
               if line.startswith('## '):
