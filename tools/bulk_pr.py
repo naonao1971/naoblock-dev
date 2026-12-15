@@ -36,7 +36,9 @@ def sh(*cmd, cwd=None, check=True, env=None):
 
 def load_ledger(src):
     if src.startswith("http"):
-        with urllib.request.urlopen(f"{src}?v={int(time.time())}", timeout=20) as r:
+        # 何も名乗らないと Cloudflare に 403 で断られる（12/15）ので、ふつうの名前を付ける
+        req = urllib.request.Request(f"{src}?v={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (bulk_pr)"})
+        with urllib.request.urlopen(req, timeout=20) as r:
             data = json.load(r)
     else:
         data = json.load(open(src, encoding="utf-8"))
