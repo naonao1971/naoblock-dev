@@ -30,3 +30,18 @@ jobs:
 3. 良ければ版の札を付ける。決まりが今と同じ向きなら `v1` を付け替え、決まりが変わるなら `v2` を作って順に乗り換え
 
 本体はスクリプトをワークフローの中に埋め込んでいます。こうすると `@v1` で呼べば中身も必ず v1 になり、版がずれません。
+
+## 全プロダクトに同じ直しを入れる（一括PR・naoblock B31）
+
+`tools/bulk_pr.py` が、プロダクト台帳（[naoblock.com/assets/products.json](https://naoblock.com/assets/products.json)・naoblock B32）にある全リポジトリへ、同じ直しを入れて PR を1本ずつ作ります。
+
+```bash
+# 1) 直し方をシェルスクリプトに書く（各リポジトリの中で動く。PRODUCT_ID・PRODUCT_ABBR なども使える）
+# 2) まずはお試し（差分を見るだけ。push も PR も作らない・跡も残さない）
+python3 tools/bulk_pr.py --branch b99-xxx --title "PRの題" --body body.md --apply apply.sh --dry-run
+# 3) 良ければ --dry-run を外して流す。--only football,dig で相手をしぼれる
+```
+
+- 途中で止まっても、同じコマンドをもう一度流せば続きからやります（push 済みのブランチ・作り済みの PR はそのまま使う。二重に作らない）
+- PR 作成が GitHub 側のエラーで落ちたら、少し待って3回までやり直します。エラーでも実は作れていることがあるので、やり直す前に数えます
+- 最後に、プロダクトごとの結果を表で出します
