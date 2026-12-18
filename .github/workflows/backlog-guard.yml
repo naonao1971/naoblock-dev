@@ -49,6 +49,23 @@ jobs:
           files = json.loads(os.environ.get('PR_FILES') or '[]')
           path = os.environ.get('BACKLOG_PATH') or 'docs/BACKLOG.md'
           
+          # 12/18〜「要約」の列（遊ぶ人の言葉・40字まで）：60字を超えたら注意だけ出す（止めない）。BACKLOG.md だけのPRでも見る
+          if os.path.exists(path):
+              _head = None
+              for _line in open(path, encoding='utf-8').read().split('\n'):
+                  _t = _line.strip()
+                  if not _t.startswith('|'):
+                      continue
+                  _cells = [c.strip() for c in _t.strip('|').split('|')]
+                  if all(re.fullmatch(r':?-+:?', c) for c in _cells):
+                      continue
+                  if '要約' in _cells:
+                      _head = _cells; continue
+                  if _head and len(_cells) == len(_head):
+                      _sum = _cells[_head.index('要約')]
+                      if len(_sum) > 60:
+                          print(f'::warning::B{_cells[0]}：要約が{len(_sum)}字です。遊ぶ人の言葉で40字くらいに縮めてください（60字まで）')
+
           if files and all(f == path for f in files):
               print('BACKLOG.md だけのPRなので見ません ✅')
               sys.exit(0)
