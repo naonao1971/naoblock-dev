@@ -24,4 +24,8 @@ t "【新】並びが逆"             1 "Backlog 2"    10 '["a.js"]' new_order.m
 t "【新】状態の言葉が違う"     1 "Backlog 2"    10 '["a.js"]' new_state.md
 t "【新】済みが新しい順でない" 1 "Backlog 2"    10 '["a.js"]' new_date.md
 t "【新】Bがかぶっている"      1 "Backlog 2"    10 '["a.js"]' new_dup.md
+t "【要約】長くても止めない"   0 "Backlog 2"    10 '["a.js"]' new_summary_long.md
+w=$(cd test && PR_BODY="" PR_NUMBER=1 PR_FILES='["new_summary_long.md"]' BACKLOG_PATH=new_summary_long.md python3 /tmp/nbdev_guard.py 2>&1)
+if echo "$w" | grep -q "::warning::B3：要約が"; then ok=$((ok+1)); echo "✅ 【要約】60字超で注意（BACKLOGだけのPRでも）"; else ng=$((ng+1)); echo "❌ 【要約】注意が出ない"; echo "$w"; fi
+if echo "$w" | grep -q "::warning::B2"; then ng=$((ng+1)); echo "❌ 短い要約に注意が出た"; else ok=$((ok+1)); echo "✅ 【要約】短いものには出さない"; fi
 echo "---- ✅ $ok ／ ❌ $ng"; [ $ng = 0 ]
